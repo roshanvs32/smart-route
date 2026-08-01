@@ -1,0 +1,42 @@
+name: Flask CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 4
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install Dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    - name: Import sanity check
+      run: |
+        python -c "import app; print('app.py imports OK, routes:', [r.rule for r in app.app.url_map.iter_rules()])"
+    - name: Smoke test endpoints
+      run: |
+        python -c "
+        import app
+        client = app.app.test_client()
+        r = client.get('/api/demo')
+        assert r.status_code == 200, f'/api/demo failed: {r.status_code}'
+        demo = r.get_json()
+        r2 = client.post('/api/optimize', json={'stops': demo['stops'], 'vehicle': demo['vehicle']})
+        assert r2.status_code == 200, f'/api/optimize failed: {r2.status_code}'
+        print('Smoke tests passed')
+        "
